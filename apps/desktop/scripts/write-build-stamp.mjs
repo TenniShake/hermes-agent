@@ -12,6 +12,7 @@ import productIdentity from "../product-identity.cjs"
 import { COMMIT_TAG_RE, channelBuildRequest, releaseVersion } from "../../../scripts/msix-shared.mjs"
 import { validateBundleEnvironment } from "./bundle-env.mjs"
 import { execFileSync } from "child_process"
+import { parseArgs } from "node:util"
 
 import { isMain } from "./utils.mjs"
 
@@ -145,16 +146,18 @@ export function stageDesktopLaunchers(root, identity = productIdentity) {
 }
 
 /** Electron and the embedded CLI must see the same immutable provenance. */
-export function writeDesktopStamp(outDir, built) {
+export function writeDesktopStamp(outDir, built, payloadRoot = join(outDir, 'agent-payload')) {
   const json = JSON.stringify(built, null, 2) + "\n"
   mkdirSync(outDir, { recursive: true })
   if (built.payload === 'bundled') {
-    writeFileSync(join(outDir, 'agent-payload', built.runtime.repoDir, 'install-stamp.json'), json, 'utf8')
+    writeFileSync(join(payloadRoot, built.runtime.repoDir, 'install-stamp.json'), json, 'utf8')
   }
   writeFileSync(join(outDir, 'install-stamp.json'), json, 'utf8')
 }
 
 function main() {
+  const { values } = parseArgs({ options: { payload: { type: 'string' } } })
+  const payloadRoot = values.payload ? resolve(values.payload) : join(OUT_DIR, 'agent-payload')
   const stamp = resolveStamp()
   if (!stamp || !stamp.commit) {
     // Should not happen — fromFallback() always provides a commit.
@@ -191,10 +194,14 @@ function main() {
 
   const bundled = ['bundled', 'store'].includes(process.env.HERMES_DESKTOP_VARIANT)
   const payload = bundled
-    ? stageDesktopLaunchers(join(OUT_DIR, 'agent-payload'))
+    ? stageDesktopLaunchers(payloadRoot)
     : null
   const built = buildStampPayload(stamp, process.env, process.platform, payload)
-  writeDesktopStamp(OUT_DIR, built)
+  if (bundled && existsSync(join(payloadRoot, 'hermes-agent/employee-runtime.json'))) {
+    built.updateMechanism = 'external'
+    built.edition = 'employee'
+  }
+  writeDesktopStamp(OUT_DIR, built, payloadRoot)
   console.log(
     "[write-build-stamp] wrote " +
       relative(REPO_ROOT, OUT_FILE) +

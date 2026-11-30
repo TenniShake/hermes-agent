@@ -37,6 +37,9 @@ const {
 /** @type {NonNullable<typeof storeMsix> | undefined} */
 const storeMsixWhenStore = storeMsix
 const releaseBuild = Boolean(process.env.HERMES_PAYLOAD_TAG)
+const buildStamp = path.join(__dirname, 'build/install-stamp.json')
+const employee = process.env.HERMES_DESKTOP_VARIANT === 'bundled' && fs.existsSync(buildStamp) &&
+  JSON.parse(fs.readFileSync(buildStamp, 'utf8')).edition === 'employee'
 
 /**
  * The store MSIX packaging identity. Callers must only invoke this when
@@ -93,7 +96,7 @@ module.exports = {
   // var (local, or a fork without the R2 vars) keep the github provider, which
   // is exactly today's behavior. The store build has no feed at all (the Store
   // owns its distribution and updates).
-  publish: channelRequest ? null : !channel
+  publish: employee || channelRequest ? null : !channel
     ? null
     : [
         publicUrl
@@ -130,7 +133,7 @@ module.exports = {
       to: 'install-stamp.json'
     },
     ...(['bundled', 'store'].includes(process.env.HERMES_DESKTOP_VARIANT || '')
-      ? [{ from: 'build/agent-payload', to: 'agent-payload' }]
+      ? [{ from: employee ? 'build/employee-payload' : 'build/agent-payload', to: 'agent-payload' }]
       : []),
     {
       from: 'assets/icon.ico',
@@ -235,7 +238,7 @@ module.exports = {
   win: {
     executableName: windowsExecutableName,
     legalTrademarks: displayName,
-    target: ['msix'],
+    target: employee ? ['nsis'] : ['msix'],
     // The updaters' relaunch waiter is PowerShell run outside the package. The
     // sealed payload's snapshot omits scripts/, so it ships as a resource
     // (RELAUNCH_WAITER_SCRIPT in electron/updater/relaunch-waiter.ts).
@@ -277,6 +280,13 @@ module.exports = {
     // the restricted capability that permits unvirtualized AppData/HKCU writes.
     capabilities: ['unvirtualizedResources'],
     showNameOnTiles: true
+  },
+  nsis: {
+    oneClick: false,
+    perMachine: false,
+    allowToChangeInstallationDirectory: true,
+    deleteAppDataOnUninstall: false,
+    artifactName: 'HermesEmployee-${version}-win-${arch}-full.${ext}',
   },
   linux: {
     category: 'Development',

@@ -220,6 +220,7 @@ def test_root_job_in_a_linked_worktree_finds_the_checkouts_hook_just(checkout: P
     native = _native_lefthook(checkout)
     native.parent.mkdir(parents=True)
     shutil.copy2(pinned, native)
+    _shim(checkout / "scripts" / "run-in-hermes-env", 'exec "$@"')
     received = tmp_path / "just-args"
     _shim(tmp_path / "bin" / "just", f'echo "$PWD $*" >> "{posix(received)}"')
     subprocess.run([*GIT, "add", "lefthook.yml", "scripts"], cwd=checkout, env=env, check=True, timeout=60)

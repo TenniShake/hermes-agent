@@ -4,12 +4,13 @@
 # `test -n "..."`. A commit that predates the script skips the hooks instead of failing.
 lefthook: "sh -c 'if test -f scripts/run-lefthook; then exec sh scripts/run-lefthook $0 $*; fi; echo git hooks skipped: this checkout has no scripts/run-lefthook >&2'"
 
-# `just` for the jobs, resolved only for a job whose glob matched (scripts/hook-just), so a
-# commit no job matches never sets up an environment. Absolute: `root:` jobs run in a subdir.
-# `env -u GIT_DIR`: git exports GIT_DIR to hooks in a linked worktree, and with it set
-# `--show-toplevel` answers the job's cwd (apps/desktop/), not the checkout.
+# Paths are relative to each job's root. Avoid nested shell substitution here:
+# Windows lefthook command quoting can split it before sh receives the command.
+# Relative paths also work in linked worktrees without relying on GIT_DIR.
 templates:
-  just: sh "$(env -u GIT_DIR git rev-parse --show-toplevel)/scripts/hook-just"
+  just: sh scripts/hook-just
+  just_parent: sh ../scripts/hook-just
+  just_grandparent: sh ../../scripts/hook-just
 
 pre-commit:
   jobs:
@@ -24,29 +25,29 @@ pre-commit:
     - name: lint web
       root: web/
       glob: "web/**/*.{js,ts,tsx}"
-      run: "{just} eslint {staged_files}"
+      run: "{just_parent} eslint {staged_files}"
 
     - name: lint bootstrap installer
       root: apps/bootstrap-installer/
       glob: "*.{js,ts,tsx}"
-      run: "{just} eslint {staged_files}"
+      run: "{just_grandparent} eslint {staged_files}"
 
     - name: lint desktop app
       root: apps/desktop/
       glob: "*.{js,ts,tsx}"
-      run: "{just} eslint {staged_files}"
+      run: "{just_grandparent} eslint {staged_files}"
 
     - name: lint tui
       root: ui-tui/
       glob: "*.{js,ts,tsx}"
-      run: "{just} eslint {staged_files}"
+      run: "{just_parent} eslint {staged_files}"
 
     - name: lint shared
       root: apps/shared/
       glob: "*.{js,ts,tsx}"
-      run: "{just} eslint {staged_files}"
+      run: "{just_grandparent} eslint {staged_files}"
 
     - name: lint tests
       root: tests-js/
       glob: "*.{js,ts,tsx}"
-      run: "{just} eslint {staged_files}"
+      run: "{just_parent} eslint {staged_files}"

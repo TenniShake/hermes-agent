@@ -2,9 +2,34 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { test } from 'vitest'
+import { test, vi } from 'vitest'
 
 import { sanitizeTree } from './sanitize-pe-signatures.mjs'
+
+test('skips known text files and probes unknown binaries using only bounded headers', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pe-header-'))
+  const bytes = Buffer.alloc(512)
+  bytes.write('MZ')
+  bytes.writeUInt32LE(128, 0x3c)
+  bytes.writeUInt32LE(0x4550, 128)
+  bytes.writeUInt16LE(240, 148)
+  bytes.writeUInt16LE(0x20b, 152)
+  bytes.writeUInt32LE(16, 260)
+  bytes.writeUInt32LE(512, 296)
+  bytes.writeUInt32LE(8, 300)
+  fs.writeFileSync(path.join(root, 'native-unknown'), bytes)
+  fs.writeFileSync(path.join(root, 'source.PY'), bytes)
+  const read = vi.spyOn(fs, 'readSync')
+  const open = vi.spyOn(fs, 'openSync')
+  try {
+    assert.deepEqual(sanitizeTree(root).repaired, ['native-unknown'])
+    assert.ok(open.mock.calls.every(([file]) => !String(file).endsWith('.PY')))
+    assert.ok(read.mock.calls.reduce((total, args) => total + args[3], 0) <= 128)
+  } finally {
+    vi.restoreAllMocks()
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+})
 
 for (const [magic, countOffset, securityOffset] of [[0x10b, 244, 280], [0x20b, 260, 296]]) {
   test(`tree sanitization preserves all bytes except dangling PE ${magic.toString(16)} directories`, () => {

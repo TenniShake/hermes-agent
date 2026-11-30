@@ -17,7 +17,17 @@ test('validate-only admits real prepared inputs without launching tools and reje
     fs.writeFileSync(electron, 'fixture archive')
     const toolsets = { sevenZip: path.join(out, 'sevenZip'), icons: path.join(out, 'icons') }
     for (const dir of Object.values(toolsets)) fs.mkdirSync(dir)
-    const manifest = await publishPackagingInputs({ source, out, target: `${process.platform}-${process.arch}`, formats: ['dir'], electron, toolsets })
+    let windows = null
+    if (process.platform === 'win32') {
+      toolsets.winCodeSign = path.join(out, 'winCodeSign')
+      fs.mkdirSync(toolsets.winCodeSign)
+      const dotnetRoot = path.join(out, 'dotnet')
+      fs.mkdirSync(dotnetRoot)
+      windows = { makeappx: path.join(toolsets.winCodeSign, 'makeappx.exe'),
+        signtool: path.join(toolsets.winCodeSign, 'signtool.exe'), dlib: null, dotnetRoot }
+      for (const file of [windows.makeappx, windows.signtool]) fs.writeFileSync(file, 'fixture')
+    }
+    const manifest = await publishPackagingInputs({ source, out, target: `${process.platform}-${process.arch}`, formats: ['dir'], electron, toolsets, windows })
     const nativeDeps = path.join(out, 'native')
     fs.mkdirSync(path.join(nativeDeps, 'node-pty'), { recursive: true })
     fs.writeFileSync(path.join(nativeDeps, 'node-pty/package.json'), '{}')
@@ -65,6 +75,14 @@ test('source multiarch prepares isolated native and packaging inputs before each
   assert.equal(calls.filter(args => args[0].endsWith('run-electron-builder.mjs')).length, 1)
   assert.throws(() => runElectronBuilder(['--mac', '--universal'], { spawn }), /No prepared universal native payload/)
   assert.equal(runElectronBuilder(['--mac', '--x64', '--arm64'], { spawn: () => ({ status: 7 }) }), 7)
+})
+
+test('NSIS source build prepares NSIS rather than falling back to MSIX', () => {
+  const calls = []
+  const spawn = (_node, args) => { calls.push(args); return { status: 0 } }
+  assert.equal(runElectronBuilder(['--win', 'nsis', '--x64'], { spawn }), 0)
+  const prepare = calls.find(args => args[0].endsWith('prepare-packaging-tools.mjs'))
+  assert.equal(prepare[prepare.indexOf('--format') + 1], 'nsis')
 })
 
 test('strict builder refuses absent inputs before loading electron-builder', () => {

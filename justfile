@@ -237,3 +237,6 @@ migrate-branch *args:
     if python="$(git rev-parse --git-path migrate-branch/python)" && [ -f "$python" ]; then \
         PYTHONPATH="$PWD" "$(cat "$python")" scripts/move/migrate_branch.py "$@"; \
     else scripts/hermes-python -m scripts.ci.python_packages libcst==1.9.0 -- scripts/move/migrate_branch.py "$@"; fi
+# Complete offline Windows employee installer (build host requires pnpm + Python).
+dist-win-employee:
+    pnpm --dir apps/desktop run dist:win:employee

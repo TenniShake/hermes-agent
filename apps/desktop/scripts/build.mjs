@@ -6,14 +6,14 @@ import { parseArgs } from 'node:util'
 import { isMain, repoRoot } from '../../../scripts/build/frontend-common.mjs'
 import { nativeInputsComplete } from './prepared-native-deps.mjs'
 
-export function buildSourceDesktop({ source = repoRoot, icons, run = execFileSync } = {}) {
+export function buildSourceDesktop({ source = repoRoot, icons, payload, run = execFileSync } = {}) {
   source = resolve(source)
   const app = join(source, 'apps/desktop')
   const step = (script, args = []) => run(process.execPath, [join(source, script), ...args], { cwd: app, stdio: 'inherit' })
   step('apps/desktop/scripts/assert-root-install.mjs')
   // Stamp before the flavored icons land: they overwrite committed files, and
   // the stamp's git check would then call the checkout dirty.
-  step('apps/desktop/scripts/write-build-stamp.mjs')
+  step('apps/desktop/scripts/write-build-stamp.mjs', payload ? ['--payload', resolve(payload)] : [])
   // Default-brand icons are committed; only flavored release builds pass --icons.
   icons = resolve(icons ?? source)
   if (icons !== source) {
@@ -33,6 +33,6 @@ export function buildSourceDesktop({ source = repoRoot, icons, run = execFileSyn
 
 
 if (isMain(import.meta.url)) {
-  const { values } = parseArgs({ options: { icons: { type: 'string' } } })
+  const { values } = parseArgs({ options: { icons: { type: 'string' }, payload: { type: 'string' } } })
   buildSourceDesktop(values)
 }

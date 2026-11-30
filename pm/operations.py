@@ -20,7 +20,9 @@ from pm.package import InstallError
 
 def _require_install_allowed(explicit: bool) -> None:
     from pm.install import _refuse_lazy, lazy_installs_allowed
+    from pm.fixed_runtime import refuse_change
 
+    refuse_change("venv")
     if not explicit and not lazy_installs_allowed():
         raise _refuse_lazy("venv", "Python dependency operation requires an explicit request")
 

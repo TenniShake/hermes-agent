@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Optional
 
 from pm import paths
+from pm.fixed_runtime import policy, refuse_change, reuse_environment
 from pm.downloader import DownloadPaused, ProgressFn
 from pm.filesystem import native, remove_tree, retry_held
 from pm.lock import Facts, Lockfile
@@ -190,6 +191,9 @@ def lazy_installs_allowed() -> bool:
     genuinely absent (bootstrap) — config errors fail closed.
     """
     import os
+
+    if policy() is not None:
+        return False
 
     if os.environ.get("HERMES_DISABLE_LAZY_INSTALLS", "").strip().lower() in (
         "1",
@@ -481,6 +485,7 @@ def _install(
     _fresh_copy: bool = False,
 ) -> Path:
     """Realize one pin. Host installs commit facts; cross-target stages carry a marker."""
+    refuse_change(package.name)
     version = lockfile.version(package.name)
     if version is None:
         raise InstallError(
@@ -658,6 +663,7 @@ def ensure(
     if missing and not explicit and not lazy_installs_allowed():
         raise _refuse_lazy(name, ", ".join(p.name for p in missing))
     if missing:
+        refuse_change(name)
         store = _operation.lock() if _operation is not None else Store(paths.writable_store_root())
         facts = _facts() if store.root == _store().root else Facts(store.root / "facts.json")
         for package in missing:
@@ -1010,6 +1016,8 @@ def sync_venv(extras: Optional[list[str]] = None, *, explicit: bool = False,
     under this lock; no executable transaction phases cross the process boundary."""
     from pm import receipt
 
+    if reuse_environment(extras, repair=repair, plugins=plugins):
+        return
     token = receipt.begin("sync")
     outcome = "failed"
     try:
@@ -1079,12 +1087,14 @@ def drift(*, include_venv: bool = True) -> dict[str, str]:
     lockfile = _lockfile()
     facts = _facts()
     target = current_target()
-    for name in lockfile.names():
+    fixed = policy()
+    names = fixed["tools"] if fixed is not None else lockfile.names()
+    for name in names:
         try:
             package = get_package(name)
         except KeyError:
             continue
-        if package.is_optional(target) or package.internal:
+        if (fixed is None and package.is_optional(target)) or package.internal:
             continue
         if package.missing_reason(target) is not None:
             continue

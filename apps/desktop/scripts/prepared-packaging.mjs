@@ -3,7 +3,7 @@ import path from 'node:path'
 import { createHash } from 'node:crypto'
 
 /** @typedef {{ path: string, digest: string }} PreparedFile */
-/** @typedef {{ sevenZip?: string, icons?: string, winCodeSign?: string, appimage?: string, fpm?: string }} PackagingToolsets */
+/** @typedef {{ sevenZip?: string, icons?: string, winCodeSign?: string, nsis?: string, appimage?: string, fpm?: string }} PackagingToolsets */
 /** @typedef {{ schema: number, source: string, out: string, identity: string, target: string, formats: string[], electron: string, toolsets: PackagingToolsets, windows: import('./windows-bundle-tools.mjs').WindowsBundleTools | null, dmgbuild: string | null, files: PreparedFile[] }} PreparedPackaging */
 
 /** @param {string} message @returns {Error} */
@@ -115,6 +115,7 @@ export function readPackagingInputs(manifest, source, target = `${process.platfo
       throw preparationRequired('Missing archive or icon tool selection')
     }
     const required = [result.electron, ...Object.values(result.toolsets)]
+    if (result.formats.includes('nsis') && !result.toolsets.nsis) throw preparationRequired('Missing NSIS compiler')
     if (target.startsWith('win32-')) {
       if (!result.windows || !result.toolsets.winCodeSign || !result.windows.dotnetRoot) throw preparationRequired('Missing Windows tool selection')
       required.push(result.windows.dotnetRoot)

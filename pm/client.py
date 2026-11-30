@@ -10,6 +10,7 @@ import threading
 import uuid
 
 from pm import paths, plugin_inputs
+from pm.fixed_runtime import policy, refuse_change, reuse_environment
 from pm.package import InstallError, Runner, StatePackage
 from pm.plugin_inputs import Candidates, Members, PluginInput, Selection
 from pm.runtime import is_runtime, runtime_command, runtime_environment
@@ -195,6 +196,15 @@ def ensure(name, *, base_env=None, explicit=False, verify=True, progress=None, p
     from pm.install import env_for
     from pm.registry import get_package
 
+    if policy() is not None:
+        if isinstance(get_package(name), StatePackage):
+            reuse_environment()
+        else:
+            from pm.install import is_installed
+            if not is_installed(name):
+                refuse_change(name)
+        return Runner(name, env_for(name, base_env=base_env))
+
     if is_runtime():
         from pm.install import ensure as direct
         return direct(name, base_env=base_env, explicit=explicit, verify=verify, progress=progress,
@@ -221,6 +231,9 @@ def sync_venv(extras=None, *, explicit=False, plugins: PluginInput | None = None
               project_root: Path | None = None, evict_incompatible_plugins: bool = False,
               automatic: list[str] | None = None, carried: list[str] | None = None) -> None:
     from pm.environments import running_from_selected_environment
+
+    if reuse_environment(extras, repair=repair, plugins=plugins, root=project_root):
+        return
 
     if extras and not explicit and not repair and not running_from_selected_environment(
             paths.repo_root() if project_root is None else Path(project_root)):

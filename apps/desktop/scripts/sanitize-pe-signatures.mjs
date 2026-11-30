@@ -33,6 +33,15 @@ const PE32_MAGIC = 0x10b
 const PE32PLUS_MAGIC = 0x20b
 const SECURITY_DIRECTORY_INDEX = 4
 const DATA_DIRECTORY_ENTRY_SIZE = 8
+// Only definite non-PE formats are skipped; unknown and extensionless files
+// still get a header probe (native tools do not always use .exe/.dll).
+const NON_PE_EXTENSIONS = new Set([
+  '.py', '.pyc', '.pyi', '.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx',
+  '.json', '.jsonl', '.map', '.md', '.txt', '.rst', '.html', '.css', '.svg',
+  '.yaml', '.yml', '.toml', '.xml', '.csv', '.ini', '.cfg', '.pth',
+  '.png', '.jpg', '.jpeg', '.gif', '.webp', '.ico', '.icns', '.woff', '.woff2',
+  '.ttf', '.zip', '.whl', '.7z', '.gz', '.tar', '.pak',
+])
 
 /**
  * Offset of NumberOfRvaAndSizes within the optional header. PE32 ends its
@@ -105,29 +114,30 @@ export function readSecurityDirectory(file) {
     if (fileSize < 0x40) return null
 
     const mz = Buffer.alloc(0x40)
-    fs.readSync(fd, mz, 0, 0x40, 0)
+    if (fs.readSync(fd, mz, 0, 0x40, 0) !== 0x40) return null
     if (mz[0] !== 0x4d || mz[1] !== 0x5a) return null
 
     const peHeaderOffset = mz.readUInt32LE(0x3c)
     if (peHeaderOffset <= 0 || peHeaderOffset + COFF_HEADER_SIZE > fileSize) return null
 
     const coff = Buffer.alloc(COFF_HEADER_SIZE)
-    fs.readSync(fd, coff, 0, COFF_HEADER_SIZE, peHeaderOffset)
+    if (fs.readSync(fd, coff, 0, COFF_HEADER_SIZE, peHeaderOffset) !== COFF_HEADER_SIZE) return null
     if (coff.readUInt32LE(0) !== PE_SIGNATURE) return null
 
     const optionalHeaderSize = coff.readUInt16LE(20)
     if (optionalHeaderSize === 0) return null // object file: no data directories
 
     const magicBuf = Buffer.alloc(2)
-    fs.readSync(fd, magicBuf, 0, 2, peHeaderOffset + COFF_HEADER_SIZE)
+    if (fs.readSync(fd, magicBuf, 0, 2, peHeaderOffset + COFF_HEADER_SIZE) !== 2) return null
     const offsetInFile = securityDirectoryOffset(peHeaderOffset, magicBuf.readUInt16LE(0))
     if (offsetInFile === null) return null
+    if (offsetInFile + DATA_DIRECTORY_ENTRY_SIZE > fileSize) return null
     if (offsetInFile + DATA_DIRECTORY_ENTRY_SIZE > peHeaderOffset + COFF_HEADER_SIZE + optionalHeaderSize) {
       return null // header declares fewer directories than the security slot
     }
 
     const entry = Buffer.alloc(DATA_DIRECTORY_ENTRY_SIZE)
-    fs.readSync(fd, entry, 0, DATA_DIRECTORY_ENTRY_SIZE, offsetInFile)
+    if (fs.readSync(fd, entry, 0, DATA_DIRECTORY_ENTRY_SIZE, offsetInFile) !== DATA_DIRECTORY_ENTRY_SIZE) return null
     return {
       offsetInFile,
       certOffset: entry.readUInt32LE(0),
@@ -182,6 +192,7 @@ export function sanitizeTree(rootDir) {
   let nextProgressAt = performance.now() + 5000
   for (const file of walkFiles(rootDir)) {
     visited += 1
+    if (NON_PE_EXTENSIONS.has(path.extname(file).toLowerCase())) continue
     const now = performance.now()
     if (now >= nextProgressAt) {
       console.log(`[sanitize-pe] checked ${visited - 1} files (${scanned} PEs), repaired ${repaired.length}; checking ${path.relative(rootDir, file)}`)

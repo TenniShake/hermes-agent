@@ -42,6 +42,7 @@
     "dist:mac:dmg": "pnpm run build && pnpm run builder --mac dmg",
     "dist:mac:zip": "pnpm run build && pnpm run builder --mac zip",
     "dist:win": "pnpm run build && pnpm run builder --win msix",
+    "dist:win:employee": "node scripts/build-employee-windows.mjs",
     "dist:win:msix": "pnpm run build && pnpm run builder --win msix",
     "dist:linux": "pnpm run build && pnpm run builder --linux AppImage deb rpm",
     "perf": "node scripts/perf/run.mjs",
